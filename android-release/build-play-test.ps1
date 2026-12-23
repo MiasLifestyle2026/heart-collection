@@ -1,4 +1,4 @@
-# Google Play internal test: signed AAB, ALL 220 CARDS UNLOCKED.
+# Google Play closed beta: signed AAB, ALL 220 CARDS UNLOCKED.
 # Run on your Windows PC from the repository root:
 # powershell -ExecutionPolicy Bypass -File ".\android-release\build-play-test.ps1"
 # This never edits the repository's production card-lock logic.
@@ -34,6 +34,7 @@ if (!$KeystorePath) {
     $KeystorePath = Join-Path $env:USERPROFILE '.heart-collection\signing\heart-upload.jks'
 }
 $KeystorePath = [System.IO.Path]::GetFullPath($KeystorePath)
+if (!(Test-Path $KeystorePath)) { throw 'Existing Play upload keystore required. Locate and reuse the original key; never generate a replacement for this release.' }
 $root = (Resolve-Path '..').Path
 $config = Get-Content 'capacitor.config.json' -Raw -Encoding UTF8 | ConvertFrom-Json
 if ($config.appId -ne 'com.miaslifestyle.heartcollection') {
@@ -41,8 +42,8 @@ if ($config.appId -ne 'com.miaslifestyle.heartcollection') {
 }
 
 Write-Host ''
-Write-Host 'THE HEART COLLECTION - INTERNAL GOOGLE PLAY TEST' -ForegroundColor Magenta
-Write-Host 'Both decks, all 220 cards, all 13 languages will be unlocked in THIS BUILD ONLY.' -ForegroundColor Yellow
+Write-Host 'THE HEART COLLECTION - CLOSED GOOGLE PLAY BETA' -ForegroundColor Magenta
+Write-Host 'Both decks, all 220 cards, all 14 languages will be unlocked in THIS BUILD ONLY.' -ForegroundColor Yellow
 Write-Host 'Do NOT promote this AAB to production. It contains all premium cards in a test-enabled app.' -ForegroundColor Yellow
 Write-Host "Package: $($config.appId) | VersionCode: $VersionCode"
 
@@ -59,36 +60,21 @@ if (!(Test-Path 'android\gradlew.bat')) {
 & npm.cmd run android:sync
 if ($LASTEXITCODE -ne 0) { throw 'Capacitor sync failed' }
 
-# The user-owned source code is UNMODIFIED. Only the Android build output is patched.
+# Preparation always generates unlocked assets in this dedicated beta checkout.
 $public = Join-Path $PSScriptRoot 'android\app\src\main\assets\public'
-$jsPath = Join-Path $public 'prototype.js'
-$htmlPath = Join-Path $public 'index.html'
-if (!(Test-Path $jsPath) -or !(Test-Path $htmlPath)) {
-    throw 'Missing generated Android web assets.'
+$web = Join-Path $PSScriptRoot 'www'
+foreach ($file in Get-ChildItem -LiteralPath $web -File) {
+    $nativeFile = Join-Path $public $file.Name
+    if (!(Test-Path $nativeFile) -or (Get-FileHash $nativeFile).Hash -ne (Get-FileHash $file.FullName).Hash) {
+        throw "Stale/missing native asset: $($file.Name)"
+    }
 }
-$js = Get-Content $jsPath -Raw -Encoding UTF8
-$locked = 'function isFree(c){return !!c&&freeIds.has(Number(c.id));}'
-$unlocked = 'function isFree(c){return !!c;}' # ALL 110 + 110 cards, including favorites and couple rooms
-if (!$js.Contains($locked)) {
-    throw 'Card-lock function changed unexpectedly. Refusing to create an unverified test build.'
+$js = Get-Content (Join-Path $public 'prototype.js') -Raw -Encoding UTF8
+$html = Get-Content (Join-Path $public 'index.html') -Raw -Encoding UTF8
+if (!$js.Contains('function isFree(c){return !!c;}') -or $js.Contains('function isFree(c){return !!c&&freeIds.has(Number(c.id));}') -or !$html.Contains('closed-beta-banner')) {
+    throw 'Closed beta unlock verification failed. Refusing to build.'
 }
-$js = $js.Replace($locked,$unlocked)
-[System.IO.File]::WriteAllText($jsPath,$js,(New-Object System.Text.UTF8Encoding($false)))
-
-$html = Get-Content $htmlPath -Raw -Encoding UTF8
-if (!$html.Contains('</header>') -or !$html.Contains('translations-tr.js')) {
-    throw 'Outdated app HTML: stop before creating a Play upload.'
-}
-$banner = '<div id="internal-test-banner" style="margin:10px 18px;padding:9px 12px;border:1px solid #f6cd80;border-radius:12px;background:#6c153c;color:#ffe8bc;text-align:center;font:700 11px Arial,sans-serif;letter-spacing:.6px">🔓 INTERNER PLAY-TEST · ALLE 220 KARTEN FREIGESCHALTET</div>'
-$html = $html.Replace('</header>','</header>' + $banner)
-# Avoid telling testers that premium content is locked.
-$html = [regex]::Replace($html,'<p class="preview-disclaimer" data-i18n="previewNote">.*?</p>','<p class="preview-disclaimer">Testversion: Alle 220 Karten in beiden Decks sind freigeschaltet.</p>')
-$html = [regex]::Replace($html,'<p class="preview-disclaimer" data-i18n="roomInfo">.*?</p>','<p class="preview-disclaimer">Interner Play-Test: Beide Decks sind vollständig freigeschaltet und werden synchronisiert.</p>')
-[System.IO.File]::WriteAllText($htmlPath,$html,(New-Object System.Text.UTF8Encoding($false)))
-if ($js.Contains($locked) -or !$js.Contains($unlocked) -or !$html.Contains('internal-test-banner')) {
-    throw 'Internal test unlock verification failed.'
-}
-Write-Host 'Verified: test-only full unlock in generated Android assets.' -ForegroundColor Green
+Write-Host 'Verified: native assets match the unlocked closed beta.' -ForegroundColor Green
 
 # Capacitor 8 requires compileSdkVersion and targetSdkVersion 36.
 $vars = Join-Path $PSScriptRoot 'android\variables.gradle'
@@ -135,35 +121,41 @@ try {
 $unsigned = Join-Path $PSScriptRoot 'android\app\build\outputs\bundle\release\app-release.aab'
 if (!(Test-Path $unsigned)) { throw "No AAB created at $unsigned" }
 
-$folder = Split-Path $KeystorePath -Parent
-New-Item -ItemType Directory -Force -Path $folder | Out-Null
-if (!(Test-Path $KeystorePath)) {
-    Write-Warning 'No existing upload key found. If this app has already been uploaded to Google Play, reuse its original upload key instead!'
-    $approval = Read-Host 'Create a new permanent upload key for this app? Type CREATE to confirm'
-    if ($approval -cne 'CREATE') { throw 'Cancelled. Existing Play upload keys must be reused.' }
-}
 $secret = Read-Host 'Your upload key password (store it somewhere SAFE; do not share it in chat)' -AsSecureString
 $password = [System.Net.NetworkCredential]::new('', $secret).Password
 if ($password.Length -lt 6) { throw 'Password must have at least 6 characters.' }
 $env:HEART_SIGNING_PW = $password
 $password = $null
 try {
-    if (!(Test-Path $KeystorePath)) {
-        & $keytool -genkeypair -v -keystore $KeystorePath -alias $KeyAlias -keyalg RSA -keysize 4096 -validity 10000 -dname 'CN=The Heart Collection, OU=Android Upload, O=Mia Lifestyle, C=DE' '-storepass:env' HEART_SIGNING_PW '-keypass:env' HEART_SIGNING_PW
-        if ($LASTEXITCODE -ne 0) { throw 'Could not create upload keystore.' }
-        Write-Host "IMPORTANT: Back up this keystore securely: $KeystorePath" -ForegroundColor Yellow
-    }
-    $target = Join-Path $PSScriptRoot "The-Heart-Collection-INTERNAL-TEST-v$VersionCode.aab"
+    $target = Join-Path $PSScriptRoot "The-Heart-Collection-CLOSED-BETA-UNLOCKED-v$VersionCode.aab"
     if (Test-Path $target) { throw "File already exists: $target. Use a new versionCode." }
     & $jarsigner -keystore $KeystorePath '-storepass:env' HEART_SIGNING_PW '-keypass:env' HEART_SIGNING_PW -signedjar $target $unsigned $KeyAlias
     if ($LASTEXITCODE -ne 0) { throw 'AAB signing failed; check password, alias and keystore.' }
     $verification = (& $jarsigner '-J-Duser.language=en' -verify $target 2>&1 | Out-String)
     if ($LASTEXITCODE -ne 0 -or $verification -notmatch 'jar verified') { throw "Signed AAB verification failed: $verification" }
+    # Inspect the signed AAB itself, not only the build directory.
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $archive = [System.IO.Compression.ZipFile]::OpenRead($target)
+    try {
+        foreach ($file in Get-ChildItem -LiteralPath $web -File) {
+            $entry = $archive.GetEntry("base/assets/public/$($file.Name)")
+            if (!$entry) { throw "Signed AAB missing $($file.Name)" }
+            $stream = $entry.Open()
+            $sha256 = [System.Security.Cryptography.SHA256]::Create()
+            try {
+                $actual = [BitConverter]::ToString($sha256.ComputeHash($stream)).Replace('-','')
+            } finally { $stream.Dispose(); $sha256.Dispose() }
+            if ($actual -ne (Get-FileHash $file.FullName).Hash) { throw "Signed AAB contains stale asset $($file.Name)" }
+        }
+    } catch { $archive.Dispose(); Remove-Item -LiteralPath $target -ErrorAction SilentlyContinue; throw }
+    finally { $archive.Dispose() }
+    Write-Host 'Verified: signed AAB contains the unlocked assets and all 14 language packs.' -ForegroundColor Green
+
 } finally {
     Remove-Item Env:HEART_SIGNING_PW -ErrorAction SilentlyContinue
     $password = $null
     $secret = $null
 }
 Write-Host ''
-Write-Host "SIGNED INTERNAL-TEST AAB READY: $target" -ForegroundColor Green
-Write-Host 'Upload ONLY to Play Console > Testing > Internal testing. Never use this test AAB for production.' -ForegroundColor Yellow
+Write-Host "SIGNED CLOSED-BETA AAB READY: $target" -ForegroundColor Green
+Write-Host 'Upload ONLY to Play Console > Testing > Closed testing (existing tester track). Never use this test AAB for production.' -ForegroundColor Yellow
