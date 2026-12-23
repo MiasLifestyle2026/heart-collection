@@ -18,6 +18,8 @@ if (!(Test-Path 'node_modules')) {
   if ($LASTEXITCODE -ne 0) { throw 'npm install failed' }
 }
 if (!(Test-Path 'android\gradlew.bat')) {
+  & npm.cmd run prepare:web
+  if ($LASTEXITCODE -ne 0) { throw 'prepare:web failed' }
   & npx.cmd cap add android
   if ($LASTEXITCODE -ne 0) { throw 'Capacitor Android initialization failed' }
 }
@@ -27,7 +29,7 @@ $web = Join-Path $PSScriptRoot 'www'
 $index = Get-Content (Join-Path $web 'index.html') -Raw -Encoding UTF8
 $luxuryJs = Get-Content (Join-Path $web 'prototype.js') -Raw -Encoding UTF8
 $funJs = Get-Content (Join-Path $web 'love-laughs-cards.js') -Raw -Encoding UTF8
-foreach ($pack in @('translations-it.js','translations-ko.js','translations-pl.js','translations-nl.js','translations-ui-extra.js')) {
+foreach ($pack in @('translations-it.js','translations-ko.js','translations-pl.js','translations-nl.js','translations-tr.js','translations-ru.js','translations-ui-extra.js')) {
   if (!(Test-Path (Join-Path $web $pack))) {
     throw "Missing language pack: $pack"
   }
@@ -45,7 +47,7 @@ if ($index -notmatch 'translations-nl\.js' -or $index -notmatch 'value="ko"' -or
     !(Test-Path (Join-Path $web 'prototype.css'))) {
   throw 'The new luxury UI or its live couple mode is missing; refusing to build an outdated APK.'
 }
-Write-Host 'Verified: luxury home screen, both decks, 12 languages and Firebase rooms.' -ForegroundColor Green
+Write-Host 'Verified: luxury home screen, both decks, 14 languages; closed beta unlocked and Firebase rooms.' -ForegroundColor Green
 Push-Location 'android'
 try {
   & .\gradlew.bat --no-daemon assembleDebug
@@ -53,12 +55,12 @@ try {
 } finally { Pop-Location }
 $apk = Join-Path $PSScriptRoot 'android\app\build\outputs\apk\debug\app-debug.apk'
 $assets = Join-Path $PSScriptRoot 'android\app\src\main\assets\public'
-foreach ($needed in @('prototype.js','prototype.css','index.html','love-laughs-cards.js','firebase-config.js','interface.js','translations-it.js','translations-ko.js','translations-pl.js','translations-nl.js','translations-ui-extra.js')) {
+foreach ($needed in @('prototype.js','prototype.css','index.html','love-laughs-cards.js','firebase-config.js','interface.js','translations-it.js','translations-ko.js','translations-pl.js','translations-nl.js','translations-tr.js','translations-ru.js','translations-ui-extra.js')) {
   if (!(Test-Path (Join-Path $assets $needed))) {
     throw "Android package is missing $needed; refusing to publish an outdated APK."
   }
 }
-$target = Join-Path $PSScriptRoot 'The-Heart-Collection-NEW-DESIGN-debug.apk'
+$target = Join-Path $PSScriptRoot 'The-Heart-Collection-CLOSED-BETA-UNLOCKED-debug.apk'
 Copy-Item -LiteralPath $apk -Destination $target -Force
 Write-Host ''
 Write-Host 'BUILD OK: luxury Heart Collection Android UI' -ForegroundColor Green
