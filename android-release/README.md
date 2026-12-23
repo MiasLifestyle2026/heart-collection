@@ -1,36 +1,25 @@
-# The Heart Collection — Android internal-test preparation
+# The Heart Collection – dedicated closed beta (unlocked)
 
-## Confirmed app identity
-- App name: The Heart Collection
-- Android application ID: `com.miaslifestyle.heartcollection`
-- Development branch: `premium-development`
-- Production GitHub Pages files are not modified.
+**This checkout is for closed testing only. Never promote its AAB to production.**
 
-## What is prepared
-- Capacitor 8 project manifest in `package.json`
-- Android app configuration in `capacitor.config.json`
-- Script to copy the current Deep Questions app into the native web assets directory
-- Git ignore rules for generated builds, keys and local dependencies
+- Package: `com.miaslifestyle.heartcollection` (same existing Google Play app).
+- Both decks, all 220 cards, Favorites, all 14 languages (including Russian), and the same Firebase couple-room implementation.
+- `npm run prepare:web` / `npm run android:sync` automatically generate the **unlocked** Android assets. The checked-in web app and production branch remain locked/unchanged.
+- Test access is controlled by the Google Play closed track. A copied beta APK could also contain full access; the build does not enforce per-user expiry or server entitlements. Real payments and protected production entitlements are not implemented here.
 
-## Build on a computer
-Prerequisites: Node.js 22 or newer, Android Studio, Android SDK, Java toolchain.
+## Build the update on the original Windows build computer
 
-1. Clone the repository and check out branch `premium-development`.
-2. Run `cd android-release`.
-3. Run `npm install`.
-4. Run `npm run android:add` (first build only).
-5. Run `npm run android:open`.
-6. In Android Studio, confirm the latest Play-required target SDK, configure icons and app version, and test on an Android device.
-7. Generate a signed Android App Bundle (.aab) through Android Studio and upload to the **Internal testing** track in Play Console.
-8. For subsequent source changes run `npm run android:sync` before building.
+1. Check out the `closed-beta-unlocked` branch. Use the existing Android SDK, JDK 21, Node.js 22+ and the original **upload keystore** for this same package.
+2. In Google Play Console, find the highest previously uploaded versionCode. Choose a strictly higher one; do not reuse an old AAB.
+3. From the repository root run:
 
-## Not ready yet
-- This starter packages the Deep Questions web app only. Love & Laughs is currently a separate prototype and still needs integration.
-- The native Android project, signing keys, and signed .aab have not yet been generated.
-- Firebase anonymous sign-in, room invitations, WebView and deep links require device testing.
-- Premium buttons are previews; no Play Billing integration or verified entitlement backend is available. Do not offer paid subscriptions yet.
-- Premium question text must be protected by server-side entitlement checks before paid release.
-- Play Console store listing, data safety form, privacy policy, content rating and policy review remain.
-- Confirm the final app ID matches the Play Console application before first upload. After uploading, it cannot be changed.
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File .\android-release\build-play-test.ps1
+   ```
 
-Never commit keystores, credentials, service-account keys or other secrets.
+   Enter the new versionCode and the upload-key password locally when prompted. If the original keystore is at a different location, pass `-KeystorePath` and if necessary `-KeyAlias`. Never send the password or keystore in a chat.
+4. The script syncs fresh unlocked assets, checks the native files, builds, signs using your existing key, verifies signature, and compares the *signed AAB* with the generated assets. Use its new `The-Heart-Collection-CLOSED-BETA-UNLOCKED-v<versionCode>.aab` only after all checks pass.
+5. Upload to the existing closed-test track(s) used by testers (e.g. Closed Beta 2026 or Alpha 1.0), review and roll out to the testers; do not publish to production. Keep the existing opt-in link. Once the new version is available, testers must update the app in Google Play.
+6. On two real Android devices, confirm the closed-beta banner, both decks, Russian, formerly locked cards, favorites, and live room synchronization. Paste the invitation link into the second tester's installed beta app; opening the public browser version does not grant beta access.
+
+This change modifies the build source only, not the Play Console release. It does not create a signed AAB without the existing key and Android toolchain.
