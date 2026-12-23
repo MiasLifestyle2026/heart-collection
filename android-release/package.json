@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "prepare:web": "node scripts/prepare-web.mjs",
+    "prepare:web": "node scripts/prepare-web.mjs && node scripts/verify-beta-ui.mjs",
     "android:add": "npm run prepare:web && npx cap add android",
     "android:sync": "npm run prepare:web && npx cap sync android",
     "android:open": "npx cap open android"
